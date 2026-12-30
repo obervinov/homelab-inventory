@@ -24,12 +24,25 @@ func TestParseImage(t *testing.T) {
 	}
 }
 
-func TestChartName(t *testing.T) {
-	if got := ChartName("oci://ghcr.io/org/helm-charts/app"); got != "app" {
-		t.Errorf("got %q", got)
+func TestParseChart(t *testing.T) {
+	const digest = "@sha256:0123456789abcdef0123456789abcdef"
+	cases := []struct{ chart, specVersion, name, version string }{
+		{"cert-manager", "v1.2.3", "cert-manager", "1.2.3"},
+		{"cert-manager", "", "cert-manager", ""},
+		{"oci://ghcr.io/org/helm-charts/app", "1.2.3", "app", "1.2.3"},
+		{"oci://ghcr.io/org/helm-charts/app/", "1.2.3", "app", "1.2.3"},
+		{"oci://ghcr.io/org/helm-charts/app:1.2.3", "", "app", "1.2.3"},
+		{"oci://ghcr.io/org/helm-charts/app:v1.2.3" + digest, "", "app", "1.2.3"},
+		{"oci://ghcr.io/org/helm-charts/app" + digest, "1.2.3", "app", "1.2.3"},
+		{"oci://ghcr.io/org/helm-charts/app" + digest, "", "app", "@sha256:0123456789ab"},
+		{"oci://registry.local:5000/app", "", "app", ""},
+		{"oci://registry.local:5000/app:1.2.3" + digest, "", "app", "1.2.3"},
 	}
-	if got := ChartName("cert-manager"); got != "cert-manager" {
-		t.Errorf("got %q", got)
+	for _, c := range cases {
+		n, v := ParseChart(c.chart, c.specVersion)
+		if n != c.name || v != c.version {
+			t.Errorf("ParseChart(%q, %q) = (%q, %q), want (%q, %q)", c.chart, c.specVersion, n, v, c.name, c.version)
+		}
 	}
 }
 
@@ -37,7 +50,8 @@ func TestCollect(t *testing.T) {
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/apis/helm.cattle.io/v1/helmcharts":
-			_, _ = w.Write([]byte(`{"items":[{"metadata":{"namespace":"sys","name":"cm"},"spec":{"chart":"cert-manager","version":"v1.2.3"}}]}`))
+			_, _ = w.Write([]byte(`{"items":[{"metadata":{"namespace":"sys","name":"cm"},"spec":{"chart":"cert-manager","version":"v1.2.3"}},
+			 {"metadata":{"namespace":"sys","name":"pinned"},"spec":{"chart":"oci://ghcr.io/org/charts/pinned:4.5.6@sha256:0123456789abcdef0123456789abcdef"}}]}`))
 		case "/api/v1/pods":
 			_, _ = w.Write([]byte(`{"items":[
 			 {"metadata":{"namespace":"a","name":"p1"},"spec":{"containers":[{"image":"x/app:1.0"},{"image":"x/side:2"}]},"status":{"phase":"Running"}},
@@ -56,8 +70,8 @@ func TestCollect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 6 {
-		t.Fatalf("want chart + 2 images + 1 kubelet + 2 kernels, got %d: %+v", len(items), items)
+	if len(items) != 7 {
+		t.Fatalf("want 2 charts + 2 images + 1 kubelet + 2 kernels, got %d: %+v", len(items), items)
 	}
 	got := map[string]string{}
 	for _, it := range items {
@@ -68,6 +82,9 @@ func TestCollect(t *testing.T) {
 	}
 	if items[0].Kind != "chart" || items[0].Name != "cert-manager" || items[0].Version != "1.2.3" {
 		t.Errorf("chart item: %+v", items[0])
+	}
+	if items[1].Name != "pinned" || items[1].Version != "4.5.6" {
+		t.Errorf("digest-pinned chart item: %+v", items[1])
 	}
 	for _, it := range items {
 		if it.Name == "x/old" {

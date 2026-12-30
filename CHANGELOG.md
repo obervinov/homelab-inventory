@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.4.1 - 2026-12-30
+### What's Changed
+#### 🐛 Bug Fixes
+* The Kubernetes collector reads the version from an OCI chart reference (`oci://…/app:1.2.3@sha256:…`) when `spec.version` is empty. Such a chart used to be reported with the tag and digest in its name and no version, so it matched no mapping and showed up as `unmapped`.
+
 ## v0.4.0 - 2026-11-26
 ### What's Changed
 #### 🚀 Features
