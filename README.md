@@ -223,7 +223,7 @@ with the binary, the systemd service and timer, an installer and an example conf
 replaced, a checksum written down in your own repository cannot.
 
 ```bash
-VERSION=v0.4.0 ARCH=amd64
+VERSION=v0.4.1 ARCH=amd64
 curl -fsSLO "https://github.com/obervinov/homelab-inventory/releases/download/${VERSION}/inventory-agent_${VERSION}_linux_${ARCH}.tar.gz"
 echo "<sha256 from SHA256SUMS>  inventory-agent_${VERSION}_linux_${ARCH}.tar.gz" | sha256sum --check
 tar -xzf "inventory-agent_${VERSION}_linux_${ARCH}.tar.gz"

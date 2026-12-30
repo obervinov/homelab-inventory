@@ -126,10 +126,11 @@ func (c *Collector) Collect(ctx context.Context) ([]store.Item, error) {
 	}
 	var items []store.Item
 	for _, h := range hc.Items {
+		name, version := ParseChart(h.Spec.Chart, h.Spec.Version)
 		items = append(items, store.Item{
 			Kind:    "chart",
-			Name:    ChartName(h.Spec.Chart),
-			Version: strings.TrimPrefix(h.Spec.Version, "v"),
+			Name:    name,
+			Version: version,
 			Ref:     h.Metadata.Namespace + "/" + h.Metadata.Name,
 		})
 	}
@@ -189,13 +190,20 @@ func Distribution(kubeletVersion string) string {
 	return "kubernetes"
 }
 
-// ChartName reduces "oci://ghcr.io/org/charts/app" to "app".
-func ChartName(chart string) string {
-	chart = strings.TrimSuffix(chart, "/")
-	if i := strings.LastIndex(chart, "/"); i >= 0 {
-		return chart[i+1:]
+// ParseChart returns the short name and the version of a HelmChart. The version
+// is spec.version when set, otherwise the one inside an OCI reference:
+// "oci://ghcr.io/org/charts/app:1.2.3@sha256:…" → ("app", "1.2.3"). A reference
+// with only a digest keeps a short digest, one with neither has no version.
+func ParseChart(chart, specVersion string) (name, version string) {
+	ref := strings.TrimSuffix(strings.TrimSpace(chart), "/")
+	ref = ref[strings.LastIndex(ref, "/")+1:]
+	name, version = ParseImage(ref)
+	if specVersion != "" {
+		version = specVersion
+	} else if !strings.ContainsAny(ref, ":@") {
+		version = "" // ParseImage's "latest" means nothing for a chart
 	}
-	return chart
+	return name, strings.TrimPrefix(version, "v")
 }
 
 // ParseImage splits an image reference into repository and version.
